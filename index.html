@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClothSwap | Clothing Exchange</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --primary: #2ecc71; --dark: #2c3e50; --light: #f4f7f6; --white: #fff; --gray: #7f8c8d; --danger: #e74c3c; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--light); color: var(--dark); }
+
+        nav { background: var(--white); padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 5px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
+        .logo { font-size: 1.5rem; font-weight: bold; color: var(--primary); cursor: pointer; }
+        .nav-links a { margin-left: 1rem; text-decoration: none; color: var(--dark); cursor: pointer; font-weight: 500; }
+        
+        #app { padding: 2rem; max-width: 1200px; margin: 0 auto; }
+        
+        .auth-card { background: var(--white); padding: 2.5rem; border-radius: 10px; max-width: 400px; margin: 3rem auto; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border: 1px solid #ddd; border-radius: 5px; }
+        button { background: var(--primary); color: white; border: none; padding: 12px; width: 100%; border-radius: 5px; cursor: pointer; font-size: 1rem; font-weight: bold; }
+        button:hover { background: #27ae60; }
+        
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; margin-top: 20px; }
+        .card { background: var(--white); border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+        .card-img { width: 100%; height: 200px; object-fit: cover; background: #eee; }
+        .card-body { padding: 1rem; }
+        .card-footer { padding: 1rem; background: #fafafa; border-top: 1px solid #eee; }
+        .tag { background: #eee; padding: 5px 10px; border-radius: 15px; font-size: 0.8rem; color: #555; }
+        
+        table { width: 100%; border-collapse: collapse; background: white; margin-top: 20px; }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+        th { background: var(--primary); color: white; }
+        
+        .chat-window { height: 300px; overflow-y: scroll; background: #f9f9f9; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .msg { padding: 10px; margin: 5px 0; border-radius: 15px; max-width: 70%; }
+        .msg.sent { background: var(--primary); color: white; margin-left: auto; }
+        .msg.received { background: #ddd; }
+        
+        .flex { display: flex; gap: 10px; }
+        .btn-sm { width: auto; padding: 8px 15px; }
+        .btn-danger { background: var(--danger); }
+    </style>
+</head>
+<body>
+
+<nav>
+    <div class="logo" onclick="router('home')">♻️ ClothSwap</div>
+    <div class="nav-links" id="navLinks"></div>
+</nav>
+
+<div id="app"></div>
+
+<script>
+    // ================= DATABASE =================
+    const db = {
+        currentUser: null,
+        users: [
+            {id:1, name:"Admin", email:"admin@test.com", password:"123", role:"admin", location:"Delhi"},
+            {id:2, name:"Rahul", email:"rahul@test.com", password:"123", role:"user", location:"Delhi"},
+            {id:3, name:"Priya", email:"priya@test.com", password:"123", role:"user", location:"Mumbai"}
+        ],
+        items: [
+            {id:101, userId:2, title:"Blue Denim Jacket", brand:"Levi's", size:"M", condition:"Good", value:45, location:"Delhi", image:"https://images.unsplash.com/photo-1551028719-00167b16e807?auto=format&fit=crop&w=500&q=80"},
+            {id:102, userId:3, title:"Floral Dress", brand:"Zara", size:"S", condition:"Like New", value:30, location:"Mumbai", image:"https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=500&q=80"},
+            {id:103, userId:2, title:"White Sneakers", brand:"Nike", size:"9", condition:"New", value:80, location:"Delhi", image:"https://images.unsplash.com/photo-1549291026-7eec264c27ff?auto=format&fit=crop&w=500&q=80"},
+            {id:104, userId:3, title:"Black Hoodie", brand:"Nike", size:"L", condition:"Good", value:35, location:"Mumbai", image:"https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=500&q=80"}
+        ],
+        requests: [],
+        chats: []
+    };
+
+    // ================= ROUTER =================
+    function router(page) {
+        const app = document.getElementById('app');
+        app.innerHTML = '';
+        
+        if (!db.currentUser && page !== 'login') return router('login');
+        
+        switch(page) {
+            case 'login': renderLogin(app); break;
+            case 'home': renderHome(app); break;
+            case 'addItem': renderAddItem(app); break;
+            case 'myItems': renderMyItems(app); break;
+            case 'swapReq': renderSwapReq(app); break;
+            case 'chat': renderChat(app); break;
+            case 'admin': renderAdmin(app); break;
+        }
+        updateNav();
+    }
+
+    function updateNav() {
+        const nav = document.getElementById('navLinks');
+        if (!db.currentUser) {
+            nav.innerHTML = '<a onclick="router(\'login\')">Login</a>';
+            return;
+        }
+        
+        let links = '<a onclick="router(\'home\')">Browse</a>';
+        if (db.currentUser.role === 'user') {
+            links += '<a onclick="router(\'addItem\')">List Item</a>';
+            links += '<a onclick="router(\'myItems\')">My Items</a>';
+            links += '<a onclick="router(\'swapReq\')">Requests</a>';
+            links += '<a onclick="router(\'chat\')">Chat</a>';
+        } else {
+            links += '<a onclick="router(\'admin\')">Admin</a>';
+        }
+        links += '<a onclick="logout()">Logout</a>';
+        nav.innerHTML = links;
+    }
+
+    function logout() {
+        db.currentUser = null;
+        router('login');
+    }
+
+    // ================= PAGES =================
+    function renderLogin(con) {
+        con.innerHTML = `
+            <div class="auth-card">
+                <i class="fas fa-recycle" style="font-size:3rem; color:#2ecc71; margin-bottom:1rem;"></i>
+                <h2>ClothSwap Login</h2>
+                <p style="margin-bottom:1rem; color:#7f8c8d;">Sustainable Fashion Exchange</p>
+                <input type="email" id="email" placeholder="Email" value="rahul@test.com">
+                <input type="password" id="password" placeholder="Password" value="123">
+                <button onclick="login()">Login</button>
+                <p style="margin-top:15px; font-size:0.8rem; color:#7f8c8d;">Demo: rahul@test.com / 123</p>
+            </div>
+        `;
+    }
+
+    function renderHome(con) {
+        let html = '<h2>Available Clothing</h2><div class="grid">';
+        const items = db.items.filter(i => i.userId !== db.currentUser.id);
+        
+        items.forEach(i => {
+            html += `
+                <div class="card">
+                    <img src="${i.image}" class="card-img" alt="${i.title}" onerror="this.src='https://via.placeholder.com/400x200?text=Clothing+Image'">
+                    <div class="card-body">
+                        <h3>${i.title}</h3>
+                        <p style="color:#7f8c8d;">${i.brand} - Size: ${i.size}</p>
+                        <div style="margin-top:5px;">
+                            <span class="tag">${i.condition}</span>
+                            <span class="tag">$${i.value}</span>
+                            <span class="tag">${i.location}</span>
+                        </div>
+                    </div>
+                    <div class="card-footer">
+                        <button class="btn-sm" onclick="sendRequest(${i.id})">Swap Request</button>
+                    </div>
+                </div>
+            `;
+        });
+        con.innerHTML = html + '</div>';
+    }
+
+    function renderAddItem(con) {
+        con.innerHTML = `
+            <div class="auth-card" style="max-width:600px;">
+                <h2>List New Item</h2>
+                <input id="title" placeholder="Item Title">
+                <div class="flex">
+                    <input id="brand" placeholder="Brand">
+                    <input id="size" placeholder="Size">
+                </div>
+                <div class="flex">
+                    <select id="condition">
+                        <option value="New">New</option>
+                        <option value="Like New">Like New</option>
+                        <option value="Good">Good</option>
+                    </select>
+                    <input id="value" type="number" placeholder="Est. Value ($)">
+                </div>
+                <input id="location" placeholder="Location">
+                <button onclick="saveItem()">List Item</button>
+            </div>
+        `;
+    }
+
+    function renderMyItems(con) {
+        let html = '<h2>My Listings</h2>';
+        const myItems = db.items.filter(i => i.userId === db.currentUser.id);
+        
+        if (myItems.length === 0) {
+            html += '<p>No items listed yet.</p>';
+        } else {
+            html += '<div class="grid">';
+            myItems.forEach(i => {
+                html += `
+                    <div class="card">
+                        <img src="${i.image}" class="card-img" onerror="this.src='https://via.placeholder.com/400x200?text=My+Item'">
+                        <div class="card-body">
+                            <h3>${i.title}</h3>
+                            <p>${i.brand} - $${i.value}</p>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+        con.innerHTML = html + '</div>';
+    }
+
+    function renderSwapReq(con) {
+        let html = '<h2>Swap Requests</h2>';
+        const reqs = db.requests.filter(r => r.ownerId === db.currentUser.id && r.status === 'pending');
+        
+        if (reqs.length === 0) {
+            html += '<p>No pending requests.</p>';
+        } else {
+            html += '<table><thead><tr><th>Item</th><th>From</th><th>Action</th></tr></thead><tbody>';
+            reqs.forEach(r => {
+                const item = db.items.find(i => i.id === r.itemId);
+                const user = db.users.find(u => u.id === r.requesterId);
+                html += `
+                    <tr>
+                        <td>${item.title}</td>
+                        <td>${user.name}</td>
+                        <td>
+                            <button class="btn-sm" onclick="handleRequest(${r.id}, 'accept')">Accept</button>
+                            <button class="btn-sm btn-danger" onclick="handleRequest(${r.id}, 'reject')" style="margin-left:5px;">Reject</button>
+                        </td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+        }
+        con.innerHTML = html;
+    }
+
+    function renderChat(con) {
+        const otherId = db.currentUser.id === 2 ? 3 : 2;
+        const otherUser = db.users.find(u => u.id === otherId);
+        
+        let html = `<h2>Chat with ${otherUser.name}</h2><div class="chat-window" id="chatBox">`;
+        
+        const msgs = db.chats.filter(c => (c.sender === db.currentUser.id && c.receiver === otherId) || (c.sender === otherId && c.receiver === db.currentUser.id));
+        
+        msgs.forEach(m => {
+            const cls = m.sender === db.currentUser.id ? 'sent' : 'received';
+            html += `<div class="msg ${cls}">${m.text}</div>`;
+        });
+        
+        html += `</div><input id="msgInput" placeholder="Type message..." style="width:80%;"><button onclick="sendMsg()" style="width:18%;">Send</button>`;
+        con.innerHTML = html;
+    }
+
+    function renderAdmin(con) {
+        let html = '<h2>Admin Dashboard</h2><h3>All Listings</h3><table><thead><tr><th>Item</th><th>User</th><th>Value</th><th>Location</th></tr></thead><tbody>';
+        
+        db.items.forEach(i => {
+            const user = db.users.find(u => u.id === i.userId);
+            html += `<tr><td>${i.title}</td><td>${user.name}</td><td>$${i.value}</td><td>${i.location}</td></tr>`;
+        });
+        
+        html += '</tbody></table>';
+        con.innerHTML = html;
+    }
+
+    // ================= ACTIONS =================
+    function login() {
+        const email = document.getElementById('email').value;
+        const pass = document.getElementById('password').value;
+        const user = db.users.find(u => u.email === email && u.password === pass);
+        
+        if (user) {
+            db.currentUser = user;
+            router('home');
+        } else {
+            alert('Invalid credentials!');
+        }
+    }
+
+    function saveItem() {
+        const newItem = {
+            id: Date.now(),
+            userId: db.currentUser.id,
+            title: document.getElementById('title').value,
+            brand: document.getElementById('brand').value,
+            size: document.getElementById('size').value,
+            condition: document.getElementById('condition').value,
+            value: document.getElementById('value').value,
+            location: document.getElementById('location').value,
+            image: "https://via.placeholder.com/400x200?text=New+Item"
+        };
+        
+        db.items.push(newItem);
+        alert('Item listed successfully!');
+        router('home');
+    }
+
+    function sendRequest(itemId) {
+        const item = db.items.find(i => i.id === itemId);
+        if (confirm('Send swap request for ' + item.title + '?')) {
+            db.requests.push({
+                id: Date.now(),
+                ownerId: item.userId,
+                requesterId: db.currentUser.id,
+                itemId: itemId,
+                status: 'pending'
+            });
+            alert('Request sent!');
+        }
+    }
+
+    function handleRequest(reqId, status) {
+        const req = db.requests.find(r => r.id === reqId);
+        req.status = status;
+        alert('Request ' + status + 'ed!');
+        router('swapReq');
+    }
+
+    function sendMsg() {
+        const txt = document.getElementById('msgInput').value;
+        if (!txt) return;
+        
+        const otherId = db.currentUser.id === 2 ? 3 : 2;
+        db.chats.push({ sender: db.currentUser.id, receiver: otherId, text: txt });
+        
+        document.getElementById('msgInput').value = '';
+        router('chat');
+    }
+
+    // Start App
+    router('login');
+</script>
+
+</body>
+</html>
